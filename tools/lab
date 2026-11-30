@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Saffron Abacus Credit MLOps Lab helper.
+
+lab init <roll>     record your roll number in lab.json
+lab doctor          check that this workspace is ready for the lab
+lab check p00       check the P0 gates
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+GREEN, RED, BOLD, END = "\033[32m", "\033[31m", "\033[1m", "\033[0m"
+
+
+def repo_root():
+    out = subprocess.run(["git", "rev-parse", "--show-toplevel"],
+                         capture_output=True, text=True)
+    return Path(out.stdout.strip()) if out.returncode == 0 else Path.cwd()
+
+
+LAB_FILE = repo_root() / "lab.json"
+
+
+def show(ok, label, detail=""):
+    mark = f"{GREEN}PASS{END}" if ok else f"{RED}FAIL{END}"
+    print(f"  [{mark}] {label}" + (f"  ({detail})" if detail else ""))
+    return ok
+
+
+def run(cmd, timeout=120):
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return out.returncode == 0, (out.stdout + out.stderr).strip()
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, str(exc)
+
+
+def read_roll():
+    try:
+        return json.loads(LAB_FILE.read_text())["roll"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def cmd_init(args):
+    if len(args) != 1 or not re.fullmatch(r"\d{1,4}", args[0]):
+        print("Usage: lab init <roll number>   e.g. lab init 23")
+        return 1
+    roll = int(args[0])
+    LAB_FILE.write_text(json.dumps({"roll": roll}, indent=2) + "\n")
+    print(f"{BOLD}Roll number {roll} saved in lab.json.{END}")
+    print("Your data, faults and targets in every practical come from this number.")
+    return 0
+
+
+def checks_doctor():
+    results = []
+    v = sys.version_info
+    results.append(show(v >= (3, 12), "Python 3.12 or newer", f"{v.major}.{v.minor}.{v.micro}"))
+    ok, out = run(["git", "--version"])
+    results.append(show(ok, "Git installed", out.replace("git version ", "")))
+    ok, out = run(["docker", "info", "--format", "{{.ServerVersion}}"], timeout=30)
+    results.append(show(ok, "Docker engine running", out if ok else "start or rebuild the codespace"))
+    if ok:
+        ok, _ = run(["docker", "run", "--rm", "hello-world"], timeout=120)
+        results.append(show(ok, "Docker can run a container"))
+    t = time.time()
+    try:
+        urllib.request.urlopen("https://pypi.org/simple/pip/", timeout=15).read(1)
+        results.append(show(True, "Internet and PyPI reachable", f"{time.time() - t:.1f} s"))
+    except OSError as exc:
+        results.append(show(False, "Internet and PyPI reachable", str(exc)[:60]))
+    mem_gb = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
+    results.append(show(mem_gb >= 7, "Memory 7 GB or more", f"{mem_gb:.1f} GB"))
+    free_gb = shutil.disk_usage(repo_root()).free / 1e9
+    results.append(show(free_gb >= 10, "Free disk 10 GB or more", f"{free_gb:.0f} GB"))
+    roll = read_roll()
+    results.append(show(roll is not None, "Roll number set", f"roll {roll}" if roll is not None else "run: lab init <roll>"))
+    return results
+
+
+def cmd_doctor(_args):
+    print(f"{BOLD}lab doctor: checking your workspace{END}")
+    results = checks_doctor()
+    passed = sum(results)
+    print(f"{BOLD}{passed}/{len(results)} checks passed.{END}")
+    return 0 if all(results) else 1
+
+
+def cmd_check(args):
+    if args != ["p00"]:
+        print("Usage: lab check p00   (later practicals arrive with their week)")
+        return 1
+    print(f"{BOLD}lab check p00: workspace ready and roll number pushed{END}")
+    results = checks_doctor()
+    ok, remote = run(["git", "remote", "get-url", "origin"])
+    roll = read_roll()
+    name_ok = ok and roll is not None and re.search(rf"mlops-lab-0*{roll}(\.git)?$", remote)
+    results.append(show(bool(name_ok), "Repository named mlops-lab-<roll>", remote.rsplit("/", 1)[-1]))
+    run(["git", "fetch", "-q", "origin"], timeout=60)
+    ok, out = run(["git", "show", "origin/HEAD:lab.json"])
+    results.append(show(ok and '"roll"' in out, "lab.json pushed to GitHub"))
+    passed = sum(results)
+    print(f"{BOLD}{passed}/{len(results)} gates passed.{END}")
+    if all(results):
+        print(f"{GREEN}{BOLD}P0 complete.{END}")
+    return 0 if all(results) else 1
+
+
+def main():
+    commands = {"init": cmd_init, "doctor": cmd_doctor, "check": cmd_check}
+    if len(sys.argv) < 2 or sys.argv[1] not in commands:
+        print(__doc__)
+        return 1
+    return commands[sys.argv[1]](sys.argv[2:])
+
+
+if __name__ == "__main__":
+    sys.exit(main())
