@@ -1,0 +1,24 @@
+Metadata-Version: 2.4
+Name: loanrisk
+Version: 0.1.0
+Summary: Loan default model for the 24AIH6P01 MLOps lab
+Requires-Python: >=3.12
+Requires-Dist: pandas>=2.2
+Requires-Dist: numpy>=2.0
+Requires-Dist: scikit-learn>=1.8
+Requires-Dist: joblib>=1.5
+Requires-Dist: fastapi>=0.160
+Requires-Dist: uvicorn>=0.50
+Provides-Extra: dev
+Requires-Dist: black==26.10.1; extra == "dev"
+Requires-Dist: flake8==7.5.0; extra == "dev"
+Requires-Dist: pytest>=9.0; extra == "dev"
+Requires-Dist: hypothesis>=6.150; extra == "dev"
+Requires-Dist: httpx2>=2.16; extra == "dev"
+Provides-Extra: contract
+Requires-Dist: great-expectations==1.25.0; extra == "contract"
+Provides-Extra: data
+Requires-Dist: dvc[s3]==3.67.1; extra == "data"
+Requires-Dist: boto3>=1.40; extra == "data"
+Provides-Extra: features
+Requires-Dist: feast==0.68.0; extra == "features"
