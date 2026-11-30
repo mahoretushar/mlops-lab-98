@@ -12,7 +12,8 @@ def risk_band(score, notes=None):
     notes.append(
         "score "
         + str(value)
-        + " was checked against the Saffron Abacus Credit lending policy, version 2027.1, for the risk banding of roll 98"
+        + " was checked against the Saffron Abacus Credit lending policy,"
+        + " version 2027.1, for the risk banding of roll 98"
     )
     if value >= 775:
         return "low"
